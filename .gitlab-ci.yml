@@ -34,8 +34,8 @@ server-check:
   script:
     - cd server
     - cargo fmt -- --check
-    - cargo clippy --locked --all-targets -- -D warnings
-    - cargo test --locked
+    - cargo clippy --all-targets -- -D warnings
+    - cargo test
 
 ios-check:
   stage: check

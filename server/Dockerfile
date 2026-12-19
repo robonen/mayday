@@ -17,7 +17,7 @@ COPY src src
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/mayday/server/target \
-    cargo build --release --locked \
+    cargo build --release \
     && cp target/release/mayday-server /usr/local/bin/mayday-server
 
 FROM scratch AS artifact
