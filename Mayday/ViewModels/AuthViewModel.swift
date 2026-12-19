@@ -1,91 +1,93 @@
 import Foundation
 import SwiftUI
 
+enum SessionState {
+    case checking
+    case disconnected
+    case connected(ServerStatus?)
+}
+
+enum ConnectActivity: Equatable {
+    case idle
+    case connecting
+    case disconnecting
+    case failed(String)
+
+    var isBusy: Bool {
+        self == .connecting || self == .disconnecting
+    }
+
+    var errorMessage: String? {
+        if case .failed(let message) = self { return message }
+        return nil
+    }
+}
+
 @Observable
 @MainActor
 final class AuthViewModel {
-    var isAuthenticated = false
-    var isCheckingAuth = true
-    var currentUser: UserResponse?
-    var isLoading = false
-    var error: String?
+    var session: SessionState = .checking
+    var activity: ConnectActivity = .idle
+    var serverURL: String
 
-    private let auth = AuthService.shared
+    private let service = NotificationsAPIService.shared
     private let keychain = KeychainService.shared
 
+    var serverStatus: ServerStatus? {
+        if case .connected(let status) = session { return status }
+        return nil
+    }
+
+    init() {
+        serverURL = KeychainService.shared.loadServerURL()
+    }
+
     func checkAuthStatus() async {
-        guard keychain.loadAccessToken() != nil else {
-            isAuthenticated = false
-            isCheckingAuth = false
+        serverURL = keychain.loadServerURL()
+        guard keychain.loadAPIToken() != nil else {
+            session = .disconnected
             return
         }
+
         do {
-            currentUser = try await auth.getMe()
-            isAuthenticated = true
-            isCheckingAuth = false
+            let status = try await service.getStatus()
+            session = .connected(status)
             await requestPushIfNeeded()
         } catch APIError.unauthorized {
-            isAuthenticated = false
-            isCheckingAuth = false
+            keychain.clearCredentials()
+            session = .disconnected
         } catch {
-            // Network/transient errors — keep authenticated if we already were
-            if !isAuthenticated {
-                isAuthenticated = false
-            }
-            isCheckingAuth = false
+            // Keep session active across transient offline / cellular handoffs.
+            session = .connected(nil)
+            await requestPushIfNeeded()
         }
     }
 
-    func login(email: String, password: String) async {
-        isLoading = true
-        error = nil
-        defer { isLoading = false }
+    func connect(serverURL rawURL: String, apiToken rawToken: String) async {
+        let normalizedURL = KeychainService.normalizeServerURL(rawURL)
+        let trimmedToken = rawToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedURL.isEmpty, !trimmedToken.isEmpty else { return }
+
+        activity = .connecting
         do {
-            currentUser = try await auth.login(email: email, password: password)
-            isAuthenticated = true
+            let status = try await service.getStatus(serverURL: normalizedURL, apiToken: trimmedToken)
+            try keychain.saveCredentials(serverURL: normalizedURL, apiToken: trimmedToken)
+            serverURL = normalizedURL
+            activity = .idle
+            session = .connected(status)
             await requestPushIfNeeded()
         } catch {
-            self.error = error.localizedDescription
+            activity = .failed(error.localizedDescription)
         }
     }
 
-    func register(email: String, password: String) async -> Bool {
-        isLoading = true
-        error = nil
-        defer { isLoading = false }
-        do {
-            _ = try await auth.register(email: email, password: password)
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            return false
-        }
-    }
-
-    func verifyEmail(email: String, code: String) async {
-        isLoading = true
-        error = nil
-        defer { isLoading = false }
-        do {
-            _ = try await auth.verifyEmail(email: email, code: code)
-            // Auto-login after verification is handled by calling login from view
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    func logout() async {
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            try await auth.logout()
-        } catch {
-            // Clear anyway
-            keychain.clearTokens()
-        }
-        LiveActivityRegistrationService.shared.stop()
-        isAuthenticated = false
-        currentUser = nil
+    func disconnect() async {
+        activity = .disconnecting
+        await PushNotificationService.shared.unregisterCurrentToken()
+        await LiveActivityRegistrationService.shared.stop()
+        keychain.clearCredentials()
+        activity = .idle
+        session = .disconnected
     }
 
     private func requestPushIfNeeded() async {

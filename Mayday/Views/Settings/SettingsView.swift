@@ -4,79 +4,100 @@ struct SettingsView: View {
     @Environment(AuthViewModel.self) private var authViewModel
     @State private var viewModel = SettingsViewModel()
     @Environment(\.dismiss) private var dismiss
-    @State private var showChangePassword = false
-    @State private var showSessions = false
-    @State private var showLogoutAllConfirm = false
-    @State private var logoutAllError: String?
-    @State private var showLogoutAllError = false
+    @State private var confirmingDisconnect = false
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("account_section") {
-                    if let user = authViewModel.currentUser {
-                        LabeledContent("Email", value: user.email)
+                Section("gateway_section") {
+                    LabeledContent("server_label", value: authViewModel.serverURL)
+
+                    if let status = viewModel.status ?? authViewModel.serverStatus {
+                        LabeledContent("Alertmanager") {
+                            StatusDotLabel(
+                                ok: status.alertmanagerReachable,
+                                okText: String(localized: "status_online"),
+                                failText: status.alertmanagerConfigured
+                                    ? String(localized: "status_offline")
+                                    : String(localized: "status_not_configured")
+                            )
+                        }
+
+                        LabeledContent("APNs / Live Activity") {
+                            StatusDotLabel(
+                                ok: status.apnsConfigured,
+                                okText: String(localized: "status_enabled"),
+                                failText: String(localized: "status_not_configured")
+                            )
+                        }
+
+                        LabeledContent("home_watcher_label") {
+                            StatusDotLabel(
+                                ok: status.watcher.state == .ok,
+                                okText: String(localized: "watcher_status_ok"),
+                                failText: status.watcher.state.rawValue
+                            )
+                        }
                     }
                 }
 
-                Section {
-                    Button {
-                        showChangePassword = true
+                Section("alertmanager_section") {
+                    NavigationLink {
+                        SilencesView(showsDismissButton: false)
                     } label: {
-                        Text("change_password")
+                        HStack {
+                            Image(systemName: "bell.slash")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 22)
+                            Text("silences_title")
+                            Spacer()
+                            if !viewModel.silences.isEmpty {
+                                Text("\(viewModel.silences.count)")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
-                    .tint(.primary)
 
                     Button {
                         if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                             UIApplication.shared.open(url)
                         }
                     } label: {
-                        Label("push_notifications", systemImage: "bell.badge")
-                    }
-                    .tint(.primary)
-                }
-
-                Section {
-                    Button {
-                        showSessions = true
-                    } label: {
                         HStack {
-                            Text("active_sessions")
-                            Spacer()
-                            if !viewModel.sessions.isEmpty {
-                                Text("(\(viewModel.sessions.count))")
-                                    .foregroundStyle(.secondary)
-                            }
-                            Image(systemName: "chevron.right")
+                            Image(systemName: "bell.badge")
                                 .foregroundStyle(.secondary)
+                                .frame(width: 22)
+                            Text("push_notifications")
+                                .foregroundStyle(.primary)
                         }
                     }
-                    .tint(.primary)
+
+                    NavigationLink {
+                        DiagnosticsView(viewModel: viewModel)
+                    } label: {
+                        HStack {
+                            Image(systemName: "ladybug")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 22)
+                            Text("diagnostics_menu_title")
+                        }
+                    }
                 }
 
                 Section {
-                    Button("logout_button", role: .destructive) {
-                        Task { await authViewModel.logout() }
-                    }
-
-                    Button("logout_all_button", role: .destructive) {
-                        showLogoutAllConfirm = true
+                    Button("disconnect_button", role: .destructive) {
+                        confirmingDisconnect = true
                     }
                     .confirmationDialog(
-                        "logout_all_confirm",
-                        isPresented: $showLogoutAllConfirm,
+                        "disconnect_confirm",
+                        isPresented: $confirmingDisconnect,
                         titleVisibility: .visible
                     ) {
-                        Button("logout_all_action", role: .destructive) {
+                        Button("disconnect_action", role: .destructive) {
                             Task {
-                                do {
-                                    _ = try await NotificationsAPIService.shared.logoutAll()
-                                    await authViewModel.logout()
-                                } catch {
-                                    logoutAllError = error.localizedDescription
-                                    showLogoutAllError = true
-                                }
+                                await authViewModel.disconnect()
+                                dismiss()
                             }
                         }
                         Button("cancel", role: .cancel) {}
@@ -90,20 +111,25 @@ struct SettingsView: View {
                     Button("done_button") { dismiss() }
                 }
             }
-            .sheet(isPresented: $showChangePassword) {
-                ChangePasswordView(viewModel: viewModel)
-            }
-            .sheet(isPresented: $showSessions) {
-                SessionsView(viewModel: viewModel)
-            }
-            .alert("error_title", isPresented: $showLogoutAllError) {
-                Button("OK") { logoutAllError = nil }
-            } message: {
-                Text(logoutAllError ?? "")
-            }
             .task {
-                await viewModel.loadSessions()
+                await viewModel.loadAll()
             }
+        }
+    }
+}
+
+struct StatusDotLabel: View {
+    let ok: Bool
+    let okText: String
+    let failText: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(ok ? Color.success : Color.warning)
+                .frame(width: 7, height: 7)
+            Text(ok ? okText : failText)
+                .foregroundStyle(ok ? .secondary : .primary)
         }
     }
 }

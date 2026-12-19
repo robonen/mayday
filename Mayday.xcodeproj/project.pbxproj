@@ -10,14 +10,10 @@
 		AA000001000001 /* MaydayApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000001 /* MaydayApp.swift */; };
 		AA000001000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000002 /* ContentView.swift */; };
 		AA000001000003 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000003 /* AppDelegate.swift */; };
-		AA000001000004 /* User.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000004 /* User.swift */; };
-		AA000001000005 /* TokenPair.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000005 /* TokenPair.swift */; };
 		AA000001000006 /* AppNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000006 /* AppNotification.swift */; };
-		AA000001000007 /* Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000007 /* Session.swift */; };
 		AA000001000008 /* AlertAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000008 /* AlertAttributes.swift */; };
 		AA000001000009 /* KeychainService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000009 /* KeychainService.swift */; };
 		AA000001000010 /* HTTPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000010 /* HTTPClient.swift */; };
-		AA000001000011 /* AuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000011 /* AuthService.swift */; };
 		AA000001000012 /* NotificationsAPIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000012 /* NotificationsAPIService.swift */; };
 		AA000001000013 /* PushNotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000013 /* PushNotificationService.swift */; };
 		AA000001000099 /* LiveActivityRegistrationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000099 /* LiveActivityRegistrationService.swift */; };
@@ -26,13 +22,12 @@
 		AA000001000015 /* NotificationsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000015 /* NotificationsViewModel.swift */; };
 		AA000001000016 /* SettingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000016 /* SettingsViewModel.swift */; };
 		AA000001000017 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000017 /* LoginView.swift */; };
-		AA000001000018 /* RegisterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000018 /* RegisterView.swift */; };
-		AA000001000019 /* VerifyEmailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000019 /* VerifyEmailView.swift */; };
 		AA000001000020 /* NotificationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000020 /* NotificationsView.swift */; };
 		AA000001000021 /* NotificationDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000021 /* NotificationDetailView.swift */; };
 		AA000001000022 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000022 /* SettingsView.swift */; };
-		AA000001000023 /* ChangePasswordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000023 /* ChangePasswordView.swift */; };
-		AA000001000024 /* SessionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000024 /* SessionsView.swift */; };
+		AA000001000024 /* SilencesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000024 /* SilencesView.swift */; };
+		AA000001000101 /* DiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000101 /* DiagnosticsView.swift */; };
+		AA000001000102 /* ServerURLField.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000102 /* ServerURLField.swift */; };
 		AA000001000025 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA000002000025 /* Assets.xcassets */; };
 		AA000001000027 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = AA000002000027 /* Localizable.xcstrings */; };
 		AA000001000028 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = AA000002000028 /* InfoPlist.xcstrings */; };
@@ -45,7 +40,6 @@
 		AA000001000036 /* AppBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000036 /* AppBackground.swift */; };
 		AA000001000037 /* CardContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000037 /* CardContainer.swift */; };
 		AA000001000038 /* NotificationIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000038 /* NotificationIconView.swift */; };
-		AA000001000039 /* OTPDigitField.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000002000039 /* OTPDigitField.swift */; };
 		AA000001000040 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA000002000040 /* LaunchScreen.storyboard */; };
 		AA000007000001 /* MaydayLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA000008000001 /* MaydayLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -78,14 +72,10 @@
 		AA000002000001 /* MaydayApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaydayApp.swift; sourceTree = "<group>"; };
 		AA000002000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		AA000002000003 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		AA000002000004 /* User.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = User.swift; sourceTree = "<group>"; };
-		AA000002000005 /* TokenPair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenPair.swift; sourceTree = "<group>"; };
 		AA000002000006 /* AppNotification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppNotification.swift; sourceTree = "<group>"; };
-		AA000002000007 /* Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Session.swift; sourceTree = "<group>"; };
 		AA000002000008 /* AlertAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertAttributes.swift; sourceTree = "<group>"; };
 		AA000002000009 /* KeychainService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainService.swift; sourceTree = "<group>"; };
 		AA000002000010 /* HTTPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPClient.swift; sourceTree = "<group>"; };
-		AA000002000011 /* AuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthService.swift; sourceTree = "<group>"; };
 		AA000002000012 /* NotificationsAPIService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsAPIService.swift; sourceTree = "<group>"; };
 		AA000002000013 /* PushNotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotificationService.swift; sourceTree = "<group>"; };
 		AA000002000099 /* LiveActivityRegistrationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityRegistrationService.swift; sourceTree = "<group>"; };
@@ -94,13 +84,12 @@
 		AA000002000015 /* NotificationsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsViewModel.swift; sourceTree = "<group>"; };
 		AA000002000016 /* SettingsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewModel.swift; sourceTree = "<group>"; };
 		AA000002000017 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
-		AA000002000018 /* RegisterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegisterView.swift; sourceTree = "<group>"; };
-		AA000002000019 /* VerifyEmailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerifyEmailView.swift; sourceTree = "<group>"; };
 		AA000002000020 /* NotificationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsView.swift; sourceTree = "<group>"; };
 		AA000002000021 /* NotificationDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationDetailView.swift; sourceTree = "<group>"; };
 		AA000002000022 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
-		AA000002000023 /* ChangePasswordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangePasswordView.swift; sourceTree = "<group>"; };
-		AA000002000024 /* SessionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionsView.swift; sourceTree = "<group>"; };
+		AA000002000024 /* SilencesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SilencesView.swift; sourceTree = "<group>"; };
+		AA000002000101 /* DiagnosticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticsView.swift; sourceTree = "<group>"; };
+		AA000002000102 /* ServerURLField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerURLField.swift; sourceTree = "<group>"; };
 		AA000002000025 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AA000002000026 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA000002000027 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -114,7 +103,6 @@
 		AA000002000036 /* AppBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppBackground.swift; sourceTree = "<group>"; };
 		AA000002000037 /* CardContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardContainer.swift; sourceTree = "<group>"; };
 		AA000002000038 /* NotificationIconView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationIconView.swift; sourceTree = "<group>"; };
-		AA000002000039 /* OTPDigitField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OTPDigitField.swift; sourceTree = "<group>"; };
 		AA000002000040 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		AA000008000001 /* MaydayLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MaydayLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA000009000001 /* Mayday.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Mayday.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -170,10 +158,7 @@
 		AA000011000003 /* Models */ = {
 			isa = PBXGroup;
 			children = (
-				AA000002000004 /* User.swift */,
-				AA000002000005 /* TokenPair.swift */,
 				AA000002000006 /* AppNotification.swift */,
-				AA000002000007 /* Session.swift */,
 				AA000002000008 /* AlertAttributes.swift */,
 			);
 			path = Models;
@@ -184,7 +169,6 @@
 			children = (
 				AA000002000009 /* KeychainService.swift */,
 				AA000002000010 /* HTTPClient.swift */,
-				AA000002000011 /* AuthService.swift */,
 				AA000002000012 /* NotificationsAPIService.swift */,
 				AA000002000013 /* PushNotificationService.swift */,
 				AA000002000099 /* LiveActivityRegistrationService.swift */,
@@ -218,8 +202,6 @@
 			isa = PBXGroup;
 			children = (
 				AA000002000017 /* LoginView.swift */,
-				AA000002000018 /* RegisterView.swift */,
-				AA000002000019 /* VerifyEmailView.swift */,
 			);
 			path = Auth;
 			sourceTree = "<group>";
@@ -237,8 +219,8 @@
 			isa = PBXGroup;
 			children = (
 				AA000002000022 /* SettingsView.swift */,
-				AA000002000023 /* ChangePasswordView.swift */,
-				AA000002000024 /* SessionsView.swift */,
+				AA000002000024 /* SilencesView.swift */,
+				AA000002000101 /* DiagnosticsView.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -258,10 +240,10 @@
 			children = (
 				AA000002000034 /* AppTextField.swift */,
 				AA000002000035 /* AppSecureField.swift */,
+				AA000002000102 /* ServerURLField.swift */,
 				AA000002000036 /* AppBackground.swift */,
 				AA000002000037 /* CardContainer.swift */,
 				AA000002000038 /* NotificationIconView.swift */,
-				AA000002000039 /* OTPDigitField.swift */,
 			);
 			path = UIKit;
 			sourceTree = "<group>";
@@ -382,14 +364,10 @@
 				AA000001000001 /* MaydayApp.swift in Sources */,
 				AA000001000002 /* ContentView.swift in Sources */,
 				AA000001000003 /* AppDelegate.swift in Sources */,
-				AA000001000004 /* User.swift in Sources */,
-				AA000001000005 /* TokenPair.swift in Sources */,
 				AA000001000006 /* AppNotification.swift in Sources */,
-				AA000001000007 /* Session.swift in Sources */,
 				AA000001000008 /* AlertAttributes.swift in Sources */,
 				AA000001000009 /* KeychainService.swift in Sources */,
 				AA000001000010 /* HTTPClient.swift in Sources */,
-				AA000001000011 /* AuthService.swift in Sources */,
 				AA000001000012 /* NotificationsAPIService.swift in Sources */,
 				AA000001000013 /* PushNotificationService.swift in Sources */,
 				AA000001000099 /* LiveActivityRegistrationService.swift in Sources */,
@@ -398,19 +376,17 @@
 				AA000001000015 /* NotificationsViewModel.swift in Sources */,
 				AA000001000016 /* SettingsViewModel.swift in Sources */,
 				AA000001000017 /* LoginView.swift in Sources */,
-				AA000001000018 /* RegisterView.swift in Sources */,
-				AA000001000019 /* VerifyEmailView.swift in Sources */,
 				AA000001000020 /* NotificationsView.swift in Sources */,
 				AA000001000021 /* NotificationDetailView.swift in Sources */,
 				AA000001000022 /* SettingsView.swift in Sources */,
-				AA000001000023 /* ChangePasswordView.swift in Sources */,
-				AA000001000024 /* SessionsView.swift in Sources */,
+				AA000001000024 /* SilencesView.swift in Sources */,
+				AA000001000101 /* DiagnosticsView.swift in Sources */,
 				AA000001000034 /* AppTextField.swift in Sources */,
 				AA000001000035 /* AppSecureField.swift in Sources */,
+				AA000001000102 /* ServerURLField.swift in Sources */,
 				AA000001000036 /* AppBackground.swift in Sources */,
 				AA000001000037 /* CardContainer.swift in Sources */,
 				AA000001000038 /* NotificationIconView.swift in Sources */,
-				AA000001000039 /* OTPDigitField.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

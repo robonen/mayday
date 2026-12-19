@@ -1,0 +1,50 @@
+# CI checks for Mayday: Rust gateway (`server/`) and iOS project integrity.
+#
+# `server/` depends on shared crates from `robonen/ecosystem` via relative paths
+# (`../../ecosystem/crates/lib/*`), so `server-check` clones `robonen/ecosystem`
+# next to this checkout using `CI_JOB_TOKEN`.
+# Grant job-token access once in GitLab:
+#   robonen/ecosystem > Settings > CI/CD > Job token permissions > add robonen/mayday
+
+stages: [check]
+
+variables:
+  CARGO_TERM_COLOR: always
+  CARGO_HOME: $CI_PROJECT_DIR/.cargo
+
+server-check:
+  stage: check
+  image: rust:1-bookworm
+  interruptible: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+  cache:
+    key:
+      files: [server/Cargo.lock]
+    paths:
+      - .cargo/registry/index
+      - .cargo/registry/cache
+      - .cargo/git/db
+      - server/target
+  before_script:
+    - rm -rf ../ecosystem
+    - git clone -q --depth 1 "${CI_SERVER_PROTOCOL}://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_FQDN}/robonen/ecosystem.git" ../ecosystem
+    - rustup component add clippy rustfmt
+  script:
+    - cd server
+    - cargo fmt -- --check
+    - cargo clippy --locked --all-targets -- -D warnings
+    - cargo test --locked
+
+ios-check:
+  stage: check
+  image: python:3.13-alpine
+  interruptible: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
+  before_script:
+    - apk add --no-cache git >/dev/null
+  script:
+    - python3 scripts/check-ios.py

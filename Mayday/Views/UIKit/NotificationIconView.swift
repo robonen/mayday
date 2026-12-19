@@ -24,9 +24,34 @@ enum NotificationSeverity: String {
         }
     }
 
+    init(rawSeverity: String) {
+        self = NotificationSeverity(rawValue: rawSeverity.lowercased()) ?? .info
+    }
+
     init(from metadata: [String: String]?) {
         let raw = metadata?["severity"]?.lowercased() ?? ""
         self = NotificationSeverity(rawValue: raw) ?? .info
+    }
+}
+
+enum DurationFormatter {
+    static func short(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds))
+        if total < 60 {
+            return "\(total) с"
+        }
+        let mins = total / 60
+        if mins < 60 {
+            return "\(mins) мин"
+        }
+        let hours = mins / 60
+        let remMins = mins % 60
+        if hours < 24 {
+            return remMins > 0 ? "\(hours) ч \(remMins) мин" : "\(hours) ч"
+        }
+        let days = hours / 24
+        let remHours = hours % 24
+        return remHours > 0 ? "\(days) д \(remHours) ч" : "\(days) д"
     }
 }
 
@@ -37,7 +62,7 @@ struct NotificationIconView: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(isActive ? .white.opacity(0.25) : severity.color.opacity(0.12))
+                .fill(isActive ? .white.opacity(0.24) : severity.color.opacity(0.12))
                 .frame(width: 40, height: 40)
             Image(systemName: severity.icon)
                 .font(.body)

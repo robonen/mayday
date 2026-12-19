@@ -1,10 +1,10 @@
 import Foundation
 import ActivityKit
 
-/// Observes Push-to-Start tokens for `AlertAttributes` activities and registers
-/// them with the backend so the server can start, update and end Live Activities
-/// via APNs. Also cleans up tokens on the server when activities end and when
-/// the user logs out.
+/// Observes Push-to-Start and per-activity tokens for `AlertAttributes`,
+/// registers them with `mayday-server`, and reconciles local `ActivityKit`
+/// instances so resolved alerts disappear immediately from Lock Screen and
+/// Dynamic Island.
 @MainActor
 final class LiveActivityRegistrationService {
     static let shared = LiveActivityRegistrationService()
@@ -13,15 +13,29 @@ final class LiveActivityRegistrationService {
     private var activityObserver: Task<Void, Never>?
     private var perActivityObservers: [String: Task<Void, Never>] = [:]
     private var perActivityTokens: [String: String] = [:]
-    private var lastRegisteredStartToken: String?
+    private(set) var lastRegisteredStartToken: String?
 
     private init() {}
 
-    /// Start observing tokens. Safe to call multiple times.
+    var activeLocalCount: Int {
+        Activity<AlertAttributes>.activities.filter {
+            $0.activityState == .active || $0.activityState == .stale
+        }.count
+    }
+
     func start() {
         guard startTokenObserver == nil else { return }
 
         if #available(iOS 17.2, *) {
+            // Register existing pushToStartToken immediately if iOS already minted it
+            // before our async stream observer attached.
+            if let existingData = Activity<AlertAttributes>.pushToStartToken {
+                let token = DeviceTokenFormatter.hex(existingData)
+                Task { [weak self] in
+                    await self?.registerStartToken(token)
+                }
+            }
+
             startTokenObserver = Task { [weak self] in
                 for await tokenData in Activity<AlertAttributes>.pushToStartTokenUpdates {
                     let token = DeviceTokenFormatter.hex(tokenData)
@@ -36,17 +50,12 @@ final class LiveActivityRegistrationService {
             }
         }
 
-        // Pick up tokens for activities already running (e.g. after relaunch).
         for activity in Activity<AlertAttributes>.activities {
             trackActivity(activity)
         }
     }
 
-    /// Cancel all observers and best-effort delete server-side push tokens so
-    /// the next user on this device doesn't inherit Live Activity routing.
-    /// Per-activity tokens are owned by the OS (they die when the activity
-    /// ends), so only the push-to-start token needs an explicit DELETE.
-    func stop() {
+    func stop() async {
         startTokenObserver?.cancel()
         startTokenObserver = nil
         activityObserver?.cancel()
@@ -57,7 +66,47 @@ final class LiveActivityRegistrationService {
 
         if let token = lastRegisteredStartToken {
             lastRegisteredStartToken = nil
-            Task { await Self.unregister(token: token) }
+            await Self.unregister(token: token)
+        }
+    }
+
+    /// Ends any locally running Live Activity whose `alertId` is no longer in
+    /// `activeAlertIds`, dismissing it from both Dynamic Island and Lock Screen.
+    func reconcile(activeAlertIds: Set<String>) async {
+        await Self.endMatching { !activeAlertIds.contains($0) }
+    }
+
+    /// Ends a specific Live Activity by `alertId` immediately on-device.
+    func endActivity(alertId: String) async {
+        await Self.endMatching { $0 == alertId }
+    }
+
+    /// Force-ends all running Live Activities for this app on the device.
+    func endAllActivities() async {
+        await Self.endMatching { _ in true }
+    }
+
+    /// Runs outside `@MainActor` so `Activity` instances fetched from
+    /// `Activity<AlertAttributes>.activities` stay inside the concurrent region
+    /// where `activity.end(_:dismissalPolicy:)` executes (Swift 6 region isolation).
+    nonisolated private static func endMatching(
+        _ predicate: @Sendable (String) -> Bool
+    ) async {
+        for activity in Activity<AlertAttributes>.activities {
+            guard activity.activityState == .active || activity.activityState == .stale else {
+                continue
+            }
+            guard predicate(activity.attributes.alertId) else { continue }
+            let current = activity.content.state
+            let resolvedState = AlertAttributes.ContentState(
+                title: current.title,
+                value: current.value,
+                status: .resolved,
+                startedAt: current.startedAt,
+                updatedAt: Date()
+            )
+            let content = ActivityContent(state: resolvedState, staleDate: nil)
+            await activity.end(content, dismissalPolicy: .immediate)
         }
     }
 
@@ -65,10 +114,17 @@ final class LiveActivityRegistrationService {
         let alertId = activity.attributes.alertId
         guard perActivityObservers[alertId] == nil else { return }
 
+        // If iOS already populated `pushToken` by the time `activityUpdates`
+        // yielded this activity, register it right away; `pushTokenUpdates`
+        // only emits *subsequent* rotations and would miss an already-set token.
+        if let initialData = activity.pushToken {
+            let initialToken = DeviceTokenFormatter.hex(initialData)
+            Task { [weak self] in
+                await self?.registerActivityToken(initialToken, alertId: alertId)
+            }
+        }
+
         perActivityObservers[alertId] = Task { [weak self] in
-            // Spawn a child task to drain pushTokenUpdates concurrently with
-            // the activityStateUpdates loop below. When the activity reaches a
-            // terminal state we cancel the token loop and clean up.
             let tokenTask = Task { [weak self] in
                 for await tokenData in activity.pushTokenUpdates {
                     let token = DeviceTokenFormatter.hex(tokenData)
@@ -98,19 +154,24 @@ final class LiveActivityRegistrationService {
     private func registerStartToken(_ token: String) async {
         guard token != lastRegisteredStartToken else { return }
         do {
-            let _: DeviceToken = try await HTTPClient.shared.request(
-                .registerDevice(token: token, platform: DevicePlatform.iosLiveActivityStart)
+            _ = try await NotificationsAPIService.shared.registerDevice(
+                token: token,
+                platform: DevicePlatform.iosLiveActivityStart,
+                sandbox: DevicePlatform.isSandbox
             )
             lastRegisteredStartToken = token
         } catch {
-            // Transient — next token update will retry.
+            // Transient — next token update or app foreground will retry.
         }
     }
 
     private func registerActivityToken(_ token: String, alertId: String) async {
+        guard perActivityTokens[alertId] != token else { return }
         do {
-            let _: DeviceToken = try await HTTPClient.shared.request(
-                .registerDevice(token: token, platform: DevicePlatform.iosLiveActivityUpdate(alertId: alertId))
+            _ = try await NotificationsAPIService.shared.registerDevice(
+                token: token,
+                platform: DevicePlatform.iosLiveActivityUpdate(alertId: alertId),
+                sandbox: DevicePlatform.isSandbox
             )
             perActivityTokens[alertId] = token
         } catch {
@@ -118,10 +179,7 @@ final class LiveActivityRegistrationService {
         }
     }
 
-    /// Fire-and-forget DELETE so tokens are reclaimed on the server.
-    /// 404s and network errors are silently ignored — the worst case is one
-    /// stale row that will eventually be purged via APNs 410 dead-lettering.
     private static func unregister(token: String) async {
-        let _: EmptyResponse? = try? await HTTPClient.shared.request(.unregisterDeviceByToken(token: token))
+        try? await NotificationsAPIService.shared.unregisterDeviceByToken(token: token)
     }
 }

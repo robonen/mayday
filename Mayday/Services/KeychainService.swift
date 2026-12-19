@@ -3,32 +3,43 @@ import Security
 
 final class KeychainService: Sendable {
     static let shared = KeychainService()
-    
-    private let accessTokenKey = "mayday.access_token"
-    private let refreshTokenKey = "mayday.refresh_token"
-    private let expiresAtKey = "mayday.expires_at"
+
+    private let serverURLKey = "mayday.server_url"
+    private let apiTokenKey = "mayday.api_token"
 
     private init() {}
 
-    func saveTokens(_ tokens: TokenPair) throws {
-        try save(tokens.accessToken, forKey: accessTokenKey)
-        try save(tokens.refreshToken, forKey: refreshTokenKey)
-        let expiresAtString = ISO8601DateFormatter().string(from: tokens.expiresAt)
-        try save(expiresAtString, forKey: expiresAtKey)
+    func saveCredentials(serverURL: String, apiToken: String) throws {
+        let normalizedURL = Self.normalizeServerURL(serverURL)
+        try save(normalizedURL, forKey: serverURLKey)
+        try save(apiToken.trimmingCharacters(in: .whitespacesAndNewlines), forKey: apiTokenKey)
     }
 
-    func loadAccessToken() -> String? {
-        load(forKey: accessTokenKey)
+    func loadServerURL() -> String {
+        load(forKey: serverURLKey) ?? BuildEnvironment.defaultServerURL
     }
 
-    func loadRefreshToken() -> String? {
-        load(forKey: refreshTokenKey)
+    func loadAPIToken() -> String? {
+        guard let token = load(forKey: apiTokenKey)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !token.isEmpty else {
+            return nil
+        }
+        return token
     }
 
-    func clearTokens() {
-        delete(forKey: accessTokenKey)
-        delete(forKey: refreshTokenKey)
-        delete(forKey: expiresAtKey)
+    func clearCredentials() {
+        delete(forKey: apiTokenKey)
+    }
+
+    static func normalizeServerURL(_ raw: String) -> String {
+        var trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        while trimmed.hasSuffix("/") {
+            trimmed.removeLast()
+        }
+        if !trimmed.isEmpty && !trimmed.contains("://") {
+            trimmed = "https://" + trimmed
+        }
+        return trimmed
     }
 
     private func save(_ value: String, forKey key: String) throws {

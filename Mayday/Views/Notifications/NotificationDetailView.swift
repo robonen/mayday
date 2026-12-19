@@ -1,80 +1,65 @@
 import SwiftUI
 
 struct NotificationDetailView: View {
-    let notificationId: UUID
+    let incidentId: String
     var viewModel: NotificationsViewModel
 
-    private var notification: AppNotification? {
-        viewModel.notifications.first { $0.id == notificationId }
-    }
+    @Environment(\.openURL) private var openURL
+    @State private var scopeToInstance = true
+    @State private var silenceAppliedTrigger = false
 
-    init(notification: AppNotification, viewModel: NotificationsViewModel) {
-        self.notificationId = notification.id
-        self.viewModel = viewModel
+    private var incident: AlertIncident? {
+        viewModel.incident(withId: incidentId)
     }
 
     var body: some View {
         Group {
-            if let notification {
-                scrollContent(notification)
+            if let incident {
+                scrollContent(incident)
+            } else {
+                ContentUnavailableView(
+                    "incident_not_found",
+                    systemImage: "magnifyingglass"
+                )
             }
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle("details_section")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            if let notification, !notification.isRead {
-                await viewModel.markAsRead(notification)
-            }
-        }
+        .sensoryFeedback(.success, trigger: silenceAppliedTrigger)
     }
 
-    private func scrollContent(_ notification: AppNotification) -> some View {
+    private func scrollContent(_ incident: AlertIncident) -> some View {
         ScrollView {
             VStack(spacing: 0) {
-                // Hero header
-                headerSection(notification)
+                headerSection(incident)
 
-                // Info cards
                 VStack(spacing: 16) {
-                    detailsCard(notification)
-                    
-                    if let metadata = notification.metadata, !metadata.isEmpty {
-                        metadataCard(metadata)
+                    if incident.state != .resolved {
+                        triageCard(incident)
                     }
 
-                    statusCard(notification)
+                    detailsCard(incident)
+
+                    if !incident.displayLabels.isEmpty {
+                        metadataCard(incident.displayLabels)
+                    }
+
+                    statusCard(incident)
+
+                    grafanaButton(for: incident)
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 24)
+                .padding(.top, 20)
                 .padding(.bottom, 32)
-
-                // Mark as read button for unread notifications
-                if !notification.isRead {
-                    Button {
-                        Task { await viewModel.markAsRead(notification) }
-                    } label: {
-                        Text("mark_as_read")
-                            .font(.headline)
-                            .foregroundStyle(.brand)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(
-                                RoundedRectangle(cornerRadius: 16)
-                                    .fill(Color.brand.opacity(0.1))
-                            )
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 20)
-                }
             }
         }
     }
 
     // MARK: - Hero Header
 
-    private func headerSection(_ notification: AppNotification) -> some View {
-        let severity = NotificationSeverity(from: notification.metadata)
+    private func headerSection(_ incident: AlertIncident) -> some View {
+        let severity = NotificationSeverity(rawSeverity: incident.severity)
         return VStack(spacing: 16) {
             ZStack {
                 Circle()
@@ -90,27 +75,40 @@ struct NotificationDetailView: View {
             }
 
             VStack(spacing: 6) {
-                Text(notification.subject ?? "")
+                Text(incident.alertname)
                     .font(.title3.bold())
                     .multilineTextAlignment(.center)
 
-                Text(notification.createdAt.formatted(date: .abbreviated, time: .shortened))
+                Text(incident.subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
 
-            statusBadge(for: notification)
+            statusBadge(for: incident)
         }
-        .padding(.vertical, 28)
+        .padding(.vertical, 24)
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: - Status Badge
+    private func statusBadge(for incident: AlertIncident) -> some View {
+        let (text, color): (String, Color) = switch incident.state {
+        case .firing:
+            (
+                String(localized: "status_firing"),
+                NotificationSeverity(rawSeverity: incident.severity) == .warning ? .warning : .brand
+            )
+        case .suppressed:
+            (
+                incident.isSilenced
+                    ? String(localized: "status_silenced")
+                    : String(localized: "status_inhibited"),
+                .warning
+            )
+        case .resolved:
+            (String(localized: "status_resolved"), .success)
+        }
 
-    private func statusBadge(for notification: AppNotification) -> some View {
-        let (text, color): (String, Color) = notification.isRead
-            ? (String(localized: "status_read"), .success)
-            : (String(localized: "status_new"), .brand)
         return Text(text)
             .font(.caption.bold())
             .foregroundStyle(color)
@@ -120,45 +118,142 @@ struct NotificationDetailView: View {
             .clipShape(Capsule())
     }
 
-    // MARK: - Details Card
+    // MARK: - Silence / Triage Card
 
-    private func detailsCard(_ notification: AppNotification) -> some View {
+    private func triageCard(_ incident: AlertIncident) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("details_section", systemImage: "doc.text.fill")
-                .font(.subheadline.bold())
-                .foregroundStyle(.primary)
+            Label(
+                incident.isSilenced ? "silence_active_section" : "silence_quick_section",
+                systemImage: "bell.slash.fill"
+            )
+            .font(.subheadline.bold())
+            .foregroundStyle(.primary)
 
-            Text(notification.body)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if incident.isSilenced {
+                Text("silence_active_description")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                Button {
+                    Task {
+                        if await viewModel.unsilence(incident) {
+                            silenceAppliedTrigger.toggle()
+                        }
+                    }
+                } label: {
+                    HStack {
+                        if viewModel.triage.isWorking {
+                            ProgressView()
+                                .padding(.trailing, 4)
+                        }
+                        Text("unsilence_button")
+                            .font(.subheadline.bold())
+                    }
+                    .foregroundStyle(.brand)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color.brand.opacity(0.1))
+                    )
+                }
+                .disabled(viewModel.triage.isWorking)
+            } else {
+                if incident.labels["instance"] != nil {
+                    Toggle("silence_only_this_instance", isOn: $scopeToInstance)
+                        .font(.footnote)
+                        .tint(.brand)
+                }
+
+                HStack(spacing: 10) {
+                    silenceDurationButton(incident, title: "1 ч", seconds: 3600)
+                    silenceDurationButton(incident, title: "4 ч", seconds: 4 * 3600)
+                    silenceDurationButton(incident, title: "24 ч", seconds: 24 * 3600)
+                }
+            }
+
+            if let actionError = viewModel.triage.errorMessage {
+                Text(actionError)
+                    .font(.caption)
+                    .foregroundStyle(.brand)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(.rect(cornerRadius: 16, style: .continuous))
         .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
     }
 
-    // MARK: - Metadata Card
+    private func silenceDurationButton(_ incident: AlertIncident, title: String, seconds: Int) -> some View {
+        Button {
+            Task {
+                if await viewModel.silence(
+                    incident,
+                    durationSeconds: seconds,
+                    scopeToInstance: scopeToInstance
+                ) {
+                    silenceAppliedTrigger.toggle()
+                }
+            }
+        } label: {
+            Text(title)
+                .font(.subheadline.bold())
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+                .background(Color(.systemGroupedBackground))
+                .clipShape(.rect(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(viewModel.triage.isWorking)
+    }
 
-    private func metadataCard(_ metadata: [String: String]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("info_section", systemImage: "info.circle.fill")
+    // MARK: - Details Card
+
+    private func detailsCard(_ incident: AlertIncident) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("details_section", systemImage: "doc.text.fill")
                 .font(.subheadline.bold())
                 .foregroundStyle(.primary)
 
-            let sortedKeys = metadata.keys.sorted()
-            let columns = min(sortedKeys.count, 2)
+            Text(incident.summary)
+                .font(.body.weight(.medium))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
 
-            if columns == 1 {
-                ForEach(sortedKeys, id: \.self) { key in
-                    metadataItem(key: key, value: metadata[key] ?? "")
-                }
+            if let description = incident.description, !description.isEmpty {
+                Text(description)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(.rect(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
+    }
+
+    // MARK: - Labels Grid Card
+
+    private func metadataCard(_ labels: [String: String]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("labels_section", systemImage: "tag.fill")
+                .font(.subheadline.bold())
+                .foregroundStyle(.primary)
+
+            let sortedKeys = labels.keys.sorted()
+            if sortedKeys.count == 1, let key = sortedKeys.first {
+                metadataItem(key: key, value: labels[key] ?? "")
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                    spacing: 12
+                ) {
                     ForEach(sortedKeys, id: \.self) { key in
-                        metadataItem(key: key, value: metadata[key] ?? "")
+                        metadataItem(key: key, value: labels[key] ?? "")
                     }
                 }
             }
@@ -166,7 +261,7 @@ struct NotificationDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(.rect(cornerRadius: 16, style: .continuous))
         .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
     }
 
@@ -179,35 +274,54 @@ struct NotificationDetailView: View {
             Text(value)
                 .font(.subheadline.bold())
                 .foregroundStyle(.primary)
+                .lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(Color(.systemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(.rect(cornerRadius: 12, style: .continuous))
     }
 
-    // MARK: - Status Card
+    // MARK: - Timeline Card
 
-    private func statusCard(_ notification: AppNotification) -> some View {
+    private func statusCard(_ incident: AlertIncident) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("status_section", systemImage: "clock.fill")
                 .font(.subheadline.bold())
                 .foregroundStyle(.primary)
 
             VStack(spacing: 8) {
-                infoRow(icon: "paperplane.fill", label: String(localized: "channel_label"), value: channelLabel(for: notification))
+                infoRow(
+                    icon: "flame.fill",
+                    label: String(localized: "started_at_label"),
+                    value: incident.startsAt.formatted(date: .abbreviated, time: .shortened)
+                )
                 Divider()
-                infoRow(icon: "clock", label: String(localized: "received_label"), value: notification.createdAt.formatted(date: .abbreviated, time: .shortened))
-                if let readAt = notification.readAt {
+                infoRow(
+                    icon: "hourglass",
+                    label: String(localized: "duration_label"),
+                    value: DurationFormatter.short(incident.durationInterval)
+                )
+                if let endsAt = incident.endsAt {
                     Divider()
-                    infoRow(icon: "checkmark.circle.fill", label: String(localized: "read_at_label"), value: readAt.formatted(date: .abbreviated, time: .shortened))
+                    infoRow(
+                        icon: "checkmark.circle.fill",
+                        label: String(localized: "resolved_at_label"),
+                        value: endsAt.formatted(date: .abbreviated, time: .shortened)
+                    )
                 }
+                Divider()
+                infoRow(
+                    icon: "number",
+                    label: "Fingerprint",
+                    value: String(incident.fingerprint.prefix(16))
+                )
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(.rect(cornerRadius: 16, style: .continuous))
         .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
     }
 
@@ -222,35 +336,29 @@ struct NotificationDetailView: View {
                 .foregroundStyle(.secondary)
             Spacer()
             Text(value)
-                .font(.subheadline)
+                .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.primary)
         }
     }
 
-    // MARK: - Helpers
+    // MARK: - Open Grafana
 
-    private func channelLabel(for notification: AppNotification) -> String {
-        switch notification.channel {
-        case .inApp: return String(localized: "channel_in_app")
-        case .apns: return "Push"
-        case .email: return "Email"
-        case .telegram: return "Telegram"
-        case .webhook: return "Webhook"
+    @ViewBuilder
+    private func grafanaButton(for incident: AlertIncident) -> some View {
+        if let url = URL(string: viewModel.grafanaURL) {
+            Button {
+                openURL(url)
+            } label: {
+                Label("open_grafana_button", systemImage: "chart.xyaxis.line")
+                    .font(.headline)
+                    .foregroundStyle(.brand)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color.brand.opacity(0.1))
+                    )
+            }
         }
-    }
-}
-
-#Preview {
-    let notification = AppNotification(
-        id: UUID(), userId: UUID(), scopeId: nil, channel: .inApp,
-        contentType: .plain, templateId: nil, subject: "CPU Usage Critical",
-        body: "Server load has exceeded 95% for the last 5 minutes. Immediate action is required to prevent service degradation.",
-        source: "monitoring", metadata: ["severity": "critical", "host": "prod-01", "region": "eu-west-1"],
-        status: .sent, error: nil, attempts: 1, maxAttempts: 3,
-        nextRetryAt: nil, sentAt: Date(), readAt: nil, createdAt: Date()
-    )
-    let vm = NotificationsViewModel()
-    NavigationStack {
-        NotificationDetailView(notification: notification, viewModel: vm)
     }
 }

@@ -1,110 +1,176 @@
 import Foundation
 import SwiftUI
-import UIKit
+import UserNotifications
+
+enum FeedPhase: Equatable {
+    case loading
+    case loaded
+    case failed(String)
+}
+
+enum HistoryPagination: Equatable {
+    case hasMore
+    case loadingMore
+    case exhausted
+}
+
+enum TriageState: Equatable {
+    case idle
+    case working
+    case failed(String)
+
+    var isWorking: Bool { self == .working }
+
+    var errorMessage: String? {
+        if case .failed(let message) = self { return message }
+        return nil
+    }
+}
 
 @Observable
 @MainActor
 final class NotificationsViewModel {
-    var notifications: [AppNotification] = []
-    var unreadCount = 0
-    var isLoading = false
-    var isLoadingMore = false
-    var error: String?
-    var hasMore = true
-    private var hasLoadedOnce = false
+    var phase: FeedPhase = .loading
+    var pagination: HistoryPagination = .exhausted
+    var triage: TriageState = .idle
 
-    var unreadNotifications: [AppNotification] {
-        notifications.filter { !$0.isRead }
-    }
-
-    var readNotifications: [AppNotification] {
-        notifications.filter { $0.isRead }
-    }
+    var activeAlerts: [AlertIncident] = []
+    var historyAlerts: [AlertIncident] = []
+    var sites: [String] = []
+    var selectedSite: String?
+    var grafanaURL = "https://monitoring.robonen.ru"
+    var alertmanagerReachable = true
+    var watcher: WatcherStatus?
 
     private let service = NotificationsAPIService.shared
-    private let limit = 50
-    private var currentOffset = 0
+    private let historyLimit = 50
     private var pollingTask: Task<Void, Never>?
+    private var pushObserverTask: Task<Void, Never>?
+
+    var firingAlerts: [AlertIncident] {
+        activeAlerts.filter { $0.state == .firing }
+    }
+
+    var suppressedAlerts: [AlertIncident] {
+        activeAlerts.filter { $0.state == .suppressed }
+    }
+
+    var isEmpty: Bool {
+        activeAlerts.isEmpty && historyAlerts.isEmpty
+    }
+
+    func incident(withId id: String) -> AlertIncident? {
+        activeAlerts.first { $0.id == id } ?? historyAlerts.first { $0.id == id }
+    }
+
+    func selectSite(_ site: String?) async {
+        guard selectedSite != site else { return }
+        selectedSite = site
+        await load()
+    }
 
     func load() async {
-        isLoading = !hasLoadedOnce
-        error = nil
-        currentOffset = 0
-        defer {
-            isLoading = false
-            hasLoadedOnce = true
+        if phase != .loaded {
+            phase = .loading
         }
         do {
-            let page = try await service.getNotifications(limit: limit, offset: 0)
-            notifications = page.notifications
-            unreadCount = page.unreadCount
-            hasMore = page.hasMore
+            let feed = try await service.getAlerts(limit: historyLimit, offset: 0, site: selectedSite)
+            activeAlerts = feed.active
+            historyAlerts = feed.history
+            pagination = feed.hasMoreHistory ? .hasMore : .exhausted
+            sites = feed.sites
+            grafanaURL = feed.grafanaUrl
+            alertmanagerReachable = feed.alertmanagerReachable
+            watcher = feed.watcher
+            phase = .loaded
             updateBadge()
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
 
-    func loadMore() async {
-        guard !isLoadingMore && hasMore else { return }
-        isLoadingMore = true
-        defer { isLoadingMore = false }
-        do {
-            let nextOffset = notifications.count
-            let page = try await service.getNotifications(limit: limit, offset: nextOffset)
-            notifications.append(contentsOf: page.notifications)
-            unreadCount = page.unreadCount
-            currentOffset = nextOffset
-            hasMore = page.hasMore
-        } catch {
-            self.error = error.localizedDescription
-        }
-    }
-
-    func markAsRead(_ notification: AppNotification) async {
-        guard !notification.isRead else { return }
-
-        // Optimistic update — reflect read state immediately so the list
-        // shows the correct card style even if the user navigates back
-        // before the API call completes.
-        if let index = notifications.firstIndex(where: { $0.id == notification.id }) {
-            notifications[index] = notification.withReadAt(Date())
-            unreadCount = max(0, unreadCount - 1)
-            updateBadge()
-        }
-
-        do {
-            try await service.markAsRead(id: notification.id)
-        } catch is CancellationError {
-            // View disappeared before the request finished — keep
-            // optimistic state; polling will reconcile if needed.
-        } catch {
-            // Rollback on real failure
-            if let index = notifications.firstIndex(where: { $0.id == notification.id }) {
-                notifications[index] = notification
-                unreadCount += 1
-                updateBadge()
+            // Only reconcile local Live Activities when viewing all sites so a
+            // filtered site view does not dismiss activities for another site.
+            if selectedSite == nil {
+                let activeIds = Set(activeAlerts.filter { $0.state == .firing }.map(\.id))
+                await LiveActivityRegistrationService.shared.reconcile(activeAlertIds: activeIds)
             }
-            self.error = error.localizedDescription
+        } catch {
+            if phase != .loaded {
+                phase = .failed(error.localizedDescription)
+            }
         }
     }
 
-    func markAllAsRead() async {
+    func loadMoreHistory() async {
+        guard pagination == .hasMore else { return }
+        pagination = .loadingMore
         do {
-            try await service.markAllAsRead()
-            await load()
+            let feed = try await service.getAlerts(
+                limit: historyLimit,
+                offset: historyAlerts.count,
+                site: selectedSite
+            )
+            let existingIds = Set(historyAlerts.map(\.id))
+            let fresh = feed.history.filter { !existingIds.contains($0.id) }
+            historyAlerts.append(contentsOf: fresh)
+            pagination = feed.hasMoreHistory ? .hasMore : .exhausted
         } catch {
-            self.error = error.localizedDescription
+            pagination = .hasMore
+        }
+    }
+
+    func silence(
+        _ incident: AlertIncident,
+        durationSeconds: Int,
+        scopeToInstance: Bool = true,
+        comment: String? = nil
+    ) async -> Bool {
+        triage = .working
+        do {
+            let matchers = incident.defaultSilenceMatchers(scopeToInstance: scopeToInstance)
+            _ = try await service.createSilence(
+                matchers: matchers,
+                durationSeconds: durationSeconds,
+                comment: comment
+            )
+            triage = .idle
+            await load()
+            return true
+        } catch {
+            triage = .failed(error.localizedDescription)
+            return false
+        }
+    }
+
+    func unsilence(_ incident: AlertIncident) async -> Bool {
+        guard !incident.silencedBy.isEmpty else { return false }
+        triage = .working
+        do {
+            for silenceId in incident.silencedBy {
+                try await service.deleteSilence(id: silenceId)
+            }
+            triage = .idle
+            await load()
+            return true
+        } catch {
+            triage = .failed(error.localizedDescription)
+            return false
         }
     }
 
     func startPolling() {
-        guard pollingTask == nil else { return }
-        pollingTask = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
-                guard !Task.isCancelled else { break }
-                await load()
+        if pollingTask == nil {
+            pollingTask = Task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(20))
+                    guard !Task.isCancelled else { break }
+                    await load()
+                }
+            }
+        }
+        if pushObserverTask == nil {
+            pushObserverTask = Task {
+                for await _ in NotificationCenter.default.notifications(named: .maydayRemoteAlertArrived) {
+                    guard !Task.isCancelled else { break }
+                    await load()
+                }
             }
         }
     }
@@ -112,9 +178,11 @@ final class NotificationsViewModel {
     func stopPolling() {
         pollingTask?.cancel()
         pollingTask = nil
+        pushObserverTask?.cancel()
+        pushObserverTask = nil
     }
 
     private func updateBadge() {
-        UNUserNotificationCenter.current().setBadgeCount(unreadCount)
+        UNUserNotificationCenter.current().setBadgeCount(firingAlerts.count)
     }
 }

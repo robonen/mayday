@@ -9,35 +9,41 @@
 </p>
 
 <p align="center">
-	iOS app for emergency and critical alerts with clear severity states,
-	quick triage, and secure session-aware access.
+	iOS Alertmanager companion + Rust Moscow gateway with Push-to-Start Live Activities,
+	Time-Sensitive critical alerts, and one-tap silences.
 </p>
+
+## Architecture
+
+- **`Mayday/` & `MaydayLiveActivity/`** — SwiftUI iOS 17+ app & Dynamic Island / Lock Screen Live Activity extension.
+- **`server/` (`mayday-server`)** — Lightweight Rust daemon running on `vpn/moscow` (built on `ecosystem` crates + bundled SQLite):
+  - Receives Alertmanager v4 webhooks (`POST /webhook`) and external home-watcher state transitions (`POST /internal/watcher`).
+  - Stores incident history in SQLite and dispatches APNs `time-sensitive` pushes + `ActivityKit` Push-to-Start / Update / End events.
+  - Proxies Alertmanager v2 live suppression status and silence creation/deletion (`GET/POST/DELETE /api/v1/silences`) back to home `vmauth`.
 
 ## Highlights
 
-- Fast notification feed with unread/read sections
-- Auto-mark as read on open with consistent UI state
-- Severity-driven icon and color mapping from `metadata.severity`
-- Auth flow with login, register, and email verification
-- Account settings: sessions and password management
+- **Firing / Suppressed / History** incident lifecycle tailored to Alertmanager
+- **Dynamic Island & Lock Screen Live Activities** via iOS 17.2+ Push-to-Start
+- **One-tap Silences** (`1h`, `4h`, `24h`, scoped to instance or whole rule on site)
+- **External Moscow Watcher awareness** — alerts even if the home uplink or monitoring LXC goes dark
+- **Static Bearer token auth** stored in Keychain + built-in end-to-end test alert in Settings
 
-## Tech
+## Build
 
-- SwiftUI
-- MVVM
-- Async/await networking
-- Keychain-backed auth token storage
-
-## Run
+### iOS
 
 1. Open `Mayday.xcodeproj` in Xcode
 2. Select the `Mayday` scheme
 3. Build and run on simulator or device
 
-## Project
+### Rust Gateway (`server/`)
 
-- App source: `Mayday/`
-- Live Activity target: `MaydayLiveActivity/`
+```sh
+cd server
+cargo test
+cargo build --release
+```
 
 ## Icon Attribution
 

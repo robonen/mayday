@@ -1,0 +1,3 @@
+# Private registry referenced by sibling ecosystem crates (see ecosystem/.cargo/config.toml).
+[registries.robonen]
+index = "sparse+https://git.robonen.ru/api/packages/robonen/cargo/"

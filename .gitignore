@@ -14,3 +14,17 @@ DerivedData/
 
 # macOS
 .DS_Store
+
+# Secrets & local runtime data
+*.p8
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+
+# Rust server & CI CARGO_HOME cache
+server/target/
+server/dist/
+.cargo/*
+!.cargo/config.toml

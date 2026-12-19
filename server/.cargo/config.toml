@@ -1,0 +1,5 @@
+# The private registry of the ecosystem crates (see ../../ecosystem/.cargo/config.toml).
+# Path dependencies build from the checkout; ecosystem crates that depend on each
+# other name this registry in their manifests, so cargo must know it.
+[registries.robonen]
+index = "sparse+https://git.robonen.ru/api/packages/robonen/cargo/"

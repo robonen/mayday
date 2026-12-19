@@ -5,12 +5,13 @@ struct ContentView: View {
 
     var body: some View {
         Group {
-            if authViewModel.isCheckingAuth {
+            switch authViewModel.session {
+            case .checking:
                 Color(.systemBackground)
                     .ignoresSafeArea()
-            } else if authViewModel.isAuthenticated {
+            case .connected:
                 NotificationsView()
-            } else {
+            case .disconnected:
                 LoginView()
             }
         }

@@ -6,76 +6,52 @@ actor NotificationsAPIService {
 
     private init() {}
 
-    // MARK: - Notifications
+    // MARK: - Status & Alerts
 
-    func getNotifications(limit: Int = 50, offset: Int = 0, unreadOnly: Bool = false, scope: String? = nil) async throws -> NotificationsPage {
-        let (list, pagination): (NotificationsList, Pagination) = try await client.requestPaginated(
-            .getNotifications(limit: limit, offset: offset, unreadOnly: unreadOnly, scope: scope)
+    func getStatus(serverURL: String? = nil, apiToken: String? = nil) async throws -> ServerStatus {
+        try await client.request(.getStatus, overrideServerURL: serverURL, overrideToken: apiToken)
+    }
+
+    func getAlerts(limit: Int = 50, offset: Int = 0, site: String? = nil) async throws -> AlertsFeed {
+        try await client.request(.getAlerts(limit: limit, offset: offset, site: site))
+    }
+
+    // MARK: - Silences
+
+    func listSilences() async throws -> [AlertSilence] {
+        try await client.request(.listSilences)
+    }
+
+    func createSilence(
+        matchers: [SilenceMatcher],
+        durationSeconds: Int,
+        comment: String? = nil
+    ) async throws -> String {
+        let created: CreatedSilenceResponse = try await client.request(
+            .createSilence(matchers: matchers, durationSeconds: durationSeconds, comment: comment)
         )
-        return NotificationsPage(
-            notifications: list.notifications,
-            unreadCount: list.unreadCount,
-            total: pagination.total,
-            hasMore: pagination.hasMore
-        )
+        return created.silenceId
     }
 
-    func markAsRead(id: UUID) async throws {
-        let _: EmptyResponse = try await client.request(.markAsRead(id: id))
+    func deleteSilence(id: String) async throws {
+        let _: EmptyResponse = try await client.request(.deleteSilence(id: id))
     }
 
-    func markAllAsRead(scope: String? = nil) async throws {
-        let _: EmptyResponse = try await client.request(.markAllAsRead(scope: scope))
+    // MARK: - Devices & Testing
+
+    func registerDevice(
+        token: String,
+        platform: String = DevicePlatform.ios,
+        sandbox: Bool = DevicePlatform.isSandbox
+    ) async throws -> DeviceToken {
+        try await client.request(.registerDevice(token: token, platform: platform, sandbox: sandbox))
     }
 
-    // MARK: - Devices
-
-    func listDevices() async throws -> [DeviceToken] {
-        try await client.request(.listDevices)
+    func unregisterDeviceByToken(token: String) async throws {
+        let _: EmptyResponse = try await client.request(.unregisterDeviceByToken(token: token))
     }
 
-    func registerDevice(token: String, platform: String = "ios") async throws -> DeviceToken {
-        try await client.request(.registerDevice(token: token, platform: platform))
-    }
-
-    func unregisterDevice(id: UUID) async throws {
-        let _: EmptyResponse = try await client.request(.unregisterDevice(id: id))
-    }
-
-    // MARK: - Preferences
-
-    func getPreferences() async throws -> [NotificationPreference] {
-        try await client.request(.getPreferences)
-    }
-
-    func upsertPreference(channel: String, enabled: Bool, config: [String: String]? = nil) async throws {
-        let _: EmptyResponse = try await client.request(.upsertPreference(channel: channel, enabled: enabled, config: config))
-    }
-
-    // MARK: - SSO (User Management)
-
-    func getSessions() async throws -> [SessionResponse] {
-        try await client.request(.getSessions)
-    }
-
-    func deleteSession(id: UUID) async throws {
-        let _: EmptyResponse = try await client.request(.deleteSession(id: id))
-    }
-
-    func logoutAll() async throws -> Int {
-        let response: LogoutAllResponse = try await client.request(.logoutAll)
-        return response.revokedSessions
-    }
-
-    func changePassword(current: String, new: String) async throws -> UserResponse {
-        try await client.request(.changePassword(current: current, new: new))
-    }
-}
-
-struct LogoutAllResponse: Decodable {
-    let revokedSessions: Int
-
-    enum CodingKeys: String, CodingKey {
-        case revokedSessions = "revoked_sessions"
+    func triggerTestAlert(action: String, severity: String = "critical") async throws -> AlertIncident? {
+        try await client.request(.triggerTestAlert(action: action, severity: severity))
     }
 }
